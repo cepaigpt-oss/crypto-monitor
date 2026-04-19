@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The Forecast — Crypto Monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F5F1EA;
+    --paper-2: #EFEADF;
+    --ink: #1A1814;
+    --ink-2: #3B3730;
+    --muted: #7A7265;
+    --rule: #D8D2C4;
+    --rule-2: #C7C0B0;
+    --up: oklch(0.52 0.09 150);
+    --up-soft: oklch(0.92 0.04 150);
+    --down: oklch(0.55 0.13 35);
+    --down-soft: oklch(0.93 0.04 35);
+    --accent: oklch(0.35 0.06 270);
+    --hl: #FFF8C9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background: var(--paper); color: var(--ink); }
+  body {
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "ss01","cv11";
+  }
+  .serif { font-family: 'Instrument Serif', 'EB Garamond', Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
+  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .italic { font-style: italic; }
+
+  #root { min-height: 100vh; }
+
+  /* Tweaks panel */
+  .tweaks {
+    position: fixed; bottom: 20px; right: 20px; z-index: 50;
+    background: var(--paper); border: 1px solid var(--ink);
+    padding: 14px 16px; width: 260px;
+    box-shadow: 6px 6px 0 var(--ink);
+    display: none;
+  }
+  .tweaks.open { display: block; }
+  .tweaks h4 { margin:0 0 10px 0; font-family:'Instrument Serif',serif; font-size:22px; font-weight:400; letter-spacing:-0.01em; border-bottom:1px solid var(--ink); padding-bottom:6px; }
+  .tweak-row { display:flex; justify-content:space-between; align-items:center; margin: 10px 0; font-size: 13px; }
+  .tweak-row label { color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
+  .seg { display:inline-flex; border:1px solid var(--ink); }
+  .seg button { background: var(--paper); border:0; padding: 4px 9px; font-family: inherit; font-size: 11px; cursor: pointer; color: var(--ink); letter-spacing: 0.05em; text-transform: uppercase; }
+  .seg button + button { border-left: 1px solid var(--ink); }
+  .seg button.on { background: var(--ink); color: var(--paper); }
+
+  /* Alerts */
+  .modal-bg { position: fixed; inset: 0; background: rgba(26,24,20,0.35); z-index: 60; display: flex; align-items: center; justify-content: center; }
+  .modal { background: var(--paper); border: 1px solid var(--ink); width: 520px; max-width: 92vw; padding: 28px 32px; box-shadow: 8px 8px 0 var(--ink); }
+
+  /* custom scrollbar */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--paper-2); }
+  ::-webkit-scrollbar-thumb { background: var(--rule-2); border: 2px solid var(--paper-2); border-radius: 10px; }
+</style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- Tweak defaults -->
+  <script>
+  window.TWEAK_DEFAULTS = {
+    "density": "comfortable",
+    "showSignalsColumn": true,
+    "layout": "list"
+  };
+  </script>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+
+  <script id="bundle-src" type="text/plain">
+
+// ===== data.jsx =====
+// Fictional ticker universe — avoids implying real forecasts for real coins
+const FORECAST_DATE = "Apr 19, 2026 · 14:22 UTC";
+
+// Generate a deterministic 24-point sparkline from a seed — trending upward
+function sparkline(seed, points=24, trend=1, volatility=0.08) {
+  const out = [];
+  let v = 100;
+  let s = seed;
+  for (let i = 0; i < points; i++) {
+    s = (s * 9301 + 49297) % 233280;
+    const r = s / 233280 - 0.5;
+    v += r * volatility * 100 + trend;
+    out.push(v);
+  }
+  return out;
+}
+
+// Each coin is fabricated. Forecasts are illustrative.
+const COINS = [
+  {
+    sym: "PHAETON", name: "Phaeton Network", cat: "Rollup / L2",
+    price: 2.147, forecast: 18.6, confidence: 0.82, vol24h: 412,
+    spark: sparkline(11, 24, 0.42, 0.9),
+    signals: { momentum: 88, volume: 94, social: 76, onchain: 81, whale: 68, news: 90 },
+    why: "Mainnet v2 ships at 02:00 UTC tomorrow; a 14,200-address airdrop snapshot closed six hours ago and exchanges are already staging withdrawals.",
+    deep: {
+      headline: "A rollup upgrade, a closed snapshot, and quiet exchange wallets",
+      body: "Phaeton's sequencer decentralization proposal passed governance Monday with 94% approval. Snapshot closed at 08:11 UTC today. Three top-ten exchanges have drained 41% of hot-wallet PHAETON into cold storage, historically a 72-hour precursor to listing bumps. Social mentions up 6.4× week-over-week, concentrated on technical rather than speculative accounts.",
+      catalysts: [
+        { when: "T−11h", what: "Mainnet v2 activation at block 9,441,200" },
+        { when: "T−4h",  what: "Foundation AMA, 50k pre-registered" },
+        { when: "T+18h", what: "Airdrop distribution completes" }
+      ],
+      risks: "Sell-the-news on airdrop claim. Historical comps see 22–34% retrace within 48h of distribution."
+    }
+  },
+  {
+    sym: "NOVARA", name: "Novara Compute", cat: "AI / DePIN",
+    price: 0.634, forecast: 15.2, confidence: 0.77, vol24h: 288,
+    spark: sparkline(23, 24, 0.34, 0.85),
+    signals: { momentum: 81, volume: 88, social: 92, onchain: 74, whale: 72, news: 65 },
+    why: "GPU supply commitment from a top-3 cloud provider leaked in a repo commit; social velocity on X has 9× its 30-day baseline.",
+    deep: {
+      headline: "A GitHub commit nobody was supposed to push",
+      body: "A branch named 'aws-ingress-prod' appeared on Novara's monorepo at 03:47 UTC and was force-deleted 11 minutes later. Screenshots captured a config block referencing 14,000 H100-equivalent nodes. Social reach on X/Farcaster is 9.1× baseline, and wallet activity on the staking contract jumped to an all-time high in the last four hours.",
+      catalysts: [
+        { when: "T−20h", what: "Expected partnership announcement at token2049 side event" },
+        { when: "T+6h",  what: "Quarterly burn — 2.1% of circulating supply" }
+      ],
+      risks: "Leak may be disavowed. Funding rates turned positive fast — short-squeeze reversal risk elevated."
+    }
+  },
+  {
+    sym: "ATLAS", name: "Atlas Stable", cat: "Stable / RWA",
+    price: 11.82, forecast: 13.9, confidence: 0.69, vol24h: 164,
+    spark: sparkline(47, 24, 0.3, 0.6),
+    signals: { momentum: 72, volume: 64, social: 55, onchain: 89, whale: 85, news: 58 },
+    why: "On-chain treasury inflow of $44M in 6 hours from three previously dormant addresses linked to a sovereign wealth allocator.",
+    deep: {
+      headline: "Dormant whales, awake again",
+      body: "Three addresses tagged by Arkham as 'ADIA-linked' moved a combined 44.1M USD equivalent into ATLAS's RWA vault between 06:00 and 12:00 UTC. The last time these addresses were active was Q4 2024, preceding a 31% rally over 48 hours. TVL is up 8.2% intraday. Yield curve on Atlas T-bill vault flattened, suggesting accumulation rather than farming.",
+      catalysts: [
+        { when: "T+2h",  what: "Fed minutes release — dovish tilt expected" },
+        { when: "T+14h", what: "ATLAS governance vote on U.S. Treasury tranche expansion" }
+      ],
+      risks: "Whale attribution is probabilistic. If addresses are market-makers, flow is neutral."
+    }
+  },
+  {
+    sym: "LUMEN", name: "Lumen Protocol", cat: "DeFi / Perps",
+    price: 3.91, forecast: 12.4, confidence: 0.71, vol24h: 221,
+    spark: sparkline(91, 24, 0.26, 0.7),
+    signals: { momentum: 79, volume: 82, social: 61, onchain: 77, whale: 69, news: 54 },
+    why: "Fee-switch governance vote closes in 18 hours with 91% Yes; token holders become direct fee beneficiaries.",
+    deep: {
+      headline: "The fee switch, finally",
+      body: "LMN-IP-12 passes the quorum threshold at 02:14 UTC with 91.4% in favor. If enacted, 55% of perp fees route to stakers — current fee run-rate implies a 14.3% native yield. Three-day open interest up 38%; long/short ratio neutral at 1.04.",
+      catalysts: [
+        { when: "T+18h", what: "IP-12 execution window opens" }
+      ],
+      risks: "Execution requires multisig timelock (48h). Immediate price response may be muted."
+    }
+  },
+  {
+    sym: "ORION", name: "Orion Bridge", cat: "Interop",
+    price: 0.212, forecast: 11.8, confidence: 0.58, vol24h: 96,
+    spark: sparkline(13, 24, 0.2, 0.9),
+    signals: { momentum: 68, volume: 71, social: 74, onchain: 62, whale: 54, news: 81 },
+    why: "Chain integration with a top-5 L1 leaked via a Solidity verification on Etherscan 40 minutes ago.",
+  },
+  {
+    sym: "KITE", name: "Kite Markets", cat: "DEX",
+    price: 1.47, forecast: 11.2, confidence: 0.64, vol24h: 139,
+    spark: sparkline(77, 24, 0.22, 0.65),
+    signals: { momentum: 74, volume: 79, social: 58, onchain: 72, whale: 63, news: 49 },
+    why: "Volume on KITE's Solana deployment doubled in 24h, crossing a historical continuation threshold.",
+  },
+  {
+    sym: "HALO", name: "Halo Staking", cat: "LSD",
+    price: 22.14, forecast: 10.9, confidence: 0.66, vol24h: 118,
+    spark: sparkline(5, 24, 0.21, 0.55),
+    signals: { momentum: 71, volume: 58, social: 47, onchain: 84, whale: 79, news: 42 },
+    why: "ETH validator entry queue empty for the first time in 8 weeks — restaking rewards compressing toward HALO.",
+  },
+  {
+    sym: "VANTA", name: "Vanta ZK", cat: "ZK / Privacy",
+    price: 0.891, forecast: 10.7, confidence: 0.62, vol24h: 73,
+    spark: sparkline(41, 24, 0.2, 0.8),
+    signals: { momentum: 66, volume: 62, social: 81, onchain: 58, whale: 44, news: 69 },
+    why: "Cited in a U.S. Treasury rulemaking draft as a 'compliant privacy reference implementation.'",
+  },
+  {
+    sym: "MERIDIAN", name: "Meridian", cat: "L1",
+    price: 6.08, forecast: 10.4, confidence: 0.59, vol24h: 202,
+    spark: sparkline(31, 24, 0.18, 0.7),
+    signals: { momentum: 64, volume: 68, social: 52, onchain: 71, whale: 67, news: 44 },
+    why: "Active address count on Meridian is +54% week-over-week; fee revenue at all-time high.",
+  },
+  {
+    sym: "POLARIS", name: "Polaris DAO", cat: "Governance",
+    price: 0.047, forecast: 10.2, confidence: 0.54, vol24h: 41,
+    spark: sparkline(19, 24, 0.16, 1.1),
+    signals: { momentum: 58, volume: 72, social: 86, onchain: 49, whale: 38, news: 62 },
+    why: "Community-led buyback program began depositing to exchanges with clear sell-wall reduction.",
+  },
+  {
+    sym: "ZEPHYR", name: "Zephyr Chain", cat: "L2",
+    price: 0.318, forecast: 10.1, confidence: 0.57, vol24h: 87,
+    spark: sparkline(67, 24, 0.17, 0.9),
+    signals: { momentum: 62, volume: 71, social: 44, onchain: 68, whale: 52, news: 39 },
+    why: "TVL migrating in from two rival L2s after gas-subsidy program launched yesterday.",
+  },
+  {
+    sym: "ARGON", name: "Argon Finance", cat: "Lending",
+    price: 4.56, forecast: 10.0, confidence: 0.53, vol24h: 54,
+    spark: sparkline(3, 24, 0.15, 0.6),
+    signals: { momentum: 61, volume: 48, social: 41, onchain: 74, whale: 61, news: 37 },
+    why: "Utilization rate on Argon's USDC pool hit 97% — borrow demand spiking.",
+  },
+  {
+    sym: "SIGIL", name: "Sigil Games", cat: "GameFi",
+    price: 0.091, forecast: 9.8, confidence: 0.49, vol24h: 38,
+    spark: sparkline(53, 24, 0.14, 1.3),
+    signals: { momentum: 52, volume: 64, social: 78, onchain: 39, whale: 31, news: 58 },
+    why: "Flagship title crossed 100k concurrent players; in-game token sink activated yesterday.",
+  },
+  {
+    sym: "TESSERACT", name: "Tesseract", cat: "Modular DA",
+    price: 8.22, forecast: 9.6, confidence: 0.55, vol24h: 112,
+    spark: sparkline(29, 24, 0.14, 0.7),
+    signals: { momentum: 58, volume: 56, social: 48, onchain: 72, whale: 67, news: 41 },
+    why: "Data-availability throughput benchmark published — 3.1× closest competitor.",
+  },
+  {
+    sym: "CAIRO", name: "Cairo Labs", cat: "ZK Proving",
+    price: 1.13, forecast: 9.3, confidence: 0.51, vol24h: 66,
+    spark: sparkline(83, 24, 0.13, 0.8),
+    signals: { momentum: 54, volume: 49, social: 62, onchain: 58, whale: 44, news: 47 },
+    why: "First zkVM partnership with a non-crypto SaaS — press embargo lifts tonight.",
+  },
+  {
+    sym: "RUNE", name: "Rune Oracle", cat: "Oracles",
+    price: 13.4, forecast: 9.1, confidence: 0.48, vol24h: 82,
+    spark: sparkline(37, 24, 0.12, 0.55),
+    signals: { momentum: 56, volume: 44, social: 39, onchain: 68, whale: 58, news: 35 },
+    why: "Feed count expanded to 1,400 pairs; usage up 22% sequentially.",
+  },
+  {
+    sym: "WARDEN", name: "Warden Security", cat: "Restaking",
+    price: 2.81, forecast: 8.9, confidence: 0.46, vol24h: 71,
+    spark: sparkline(59, 24, 0.12, 0.75),
+    signals: { momentum: 51, volume: 54, social: 42, onchain: 64, whale: 56, news: 33 },
+    why: "Operator slashing framework goes live, unlocking institutional restaking flow.",
+  },
+  {
+    sym: "BLOOM", name: "Bloom Social", cat: "SocialFi",
+    price: 0.027, forecast: 8.7, confidence: 0.43, vol24h: 29,
+    spark: sparkline(71, 24, 0.11, 1.2),
+    signals: { momentum: 48, volume: 61, social: 83, onchain: 32, whale: 24, news: 51 },
+    why: "DAU crossed 400k; creator-tipping volume up 4× week-over-week.",
+  },
+  {
+    sym: "CINDER", name: "Cinder Yield", cat: "Yield",
+    price: 0.412, forecast: 8.4, confidence: 0.41, vol24h: 22,
+    spark: sparkline(43, 24, 0.1, 0.8),
+    signals: { momentum: 44, volume: 38, social: 33, onchain: 61, whale: 49, news: 28 },
+    why: "Vault APY normalized to 24% — rare for a non-incentivized product.",
+  },
+  {
+    sym: "QUANTA", name: "Quanta Derivatives", cat: "Options",
+    price: 1.84, forecast: 8.2, confidence: 0.44, vol24h: 48,
+    spark: sparkline(97, 24, 0.09, 0.7),
+    signals: { momentum: 47, volume: 46, social: 39, onchain: 52, whale: 41, news: 31 },
+    why: "24h options volume cleared $120M; implied vol regime shift suggests large buyer.",
+  }
+];
+
+window.CRYPTO_DATA = { COINS, FORECAST_DATE };
+
+
+// ===== primitives.jsx =====
+// ── Shared visual primitives ──────────────────────────────────────────
+
+// Editorial serif numeric
+const BigNum = ({ children, size=48 }) => (
+  <span className="serif" style={{ fontSize: size, lineHeight: 0.95, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>{children}</span>
+);
+
+// Thin rule
+const Rule = ({ color='var(--rule)', weight=1, style={} }) => (
+  <div style={{ height: weight, background: color, ...style }} />
+);
+
+// Double rule (editorial flourish)
+const DoubleRule = () => (
+  <div>
+    <Rule color="var(--ink)" weight={1} />
+    <div style={{ height: 3 }} />
+    <Rule color="var(--ink)" weight={1} />
+  </div>
+);
+
+// Small-caps kicker label
+const Kicker = ({ children, color='var(--ink)' }) => (
+  <div style={{
+    fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase',
+    fontWeight: 500, color
+  }}>{children}</div>
+);
+
+// Sparkline — simple line (chart_style 0)
+const Sparkline = ({ data, w=160, h=44, color='var(--up)', fill=false }) => {
+  if (!data || !data.length) return null;
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = max - min || 1;
+  const pad = 2;
+  const pts = data.map((v, i) => {
+    const x = pad + (i / (data.length - 1)) * (w - pad * 2);
+    const y = pad + (1 - (v - min) / range) * (h - pad * 2);
+    return [x, y];
+  });
+  const poly = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const area = `${pts[0][0]},${h} ` + poly + ` ${pts[pts.length-1][0]},${h}`;
+  return (
+    <svg width={w} height={h} style={{ display: 'block', overflow: 'visible' }}>
+      {fill && <polygon points={area} fill={color} opacity="0.08" />}
+      <polyline points={poly} fill="none" stroke={color} strokeWidth="1.25" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={pts[pts.length-1][0]} cy={pts[pts.length-1][1]} r="2.2" fill={color} />
+    </svg>
+  );
+};
+
+// Signal bar — thin rule with filled portion
+const SignalBar = ({ value, label, w=90 }) => {
+  const pct = Math.max(0, Math.min(100, value));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: w }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>
+        <span>{label}</span>
+        <span className="mono" style={{ color: 'var(--ink)' }}>{pct}</span>
+      </div>
+      <div style={{ position: 'relative', height: 2, background: 'var(--rule)' }}>
+        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, background: 'var(--ink)' }} />
+      </div>
+    </div>
+  );
+};
+
+// Confidence dots (out of 5)
+const ConfidenceDots = ({ value }) => {
+  const filled = Math.round(value * 5);
+  return (
+    <span style={{ display: 'inline-flex', gap: 3, verticalAlign: 'middle' }}>
+      {[0,1,2,3,4].map(i => (
+        <span key={i} style={{
+          width: 7, height: 7, borderRadius: '50%',
+          border: '1px solid var(--ink)',
+          background: i < filled ? 'var(--ink)' : 'transparent'
+        }}/>
+      ))}
+    </span>
+  );
+};
+
+// Numeric pct with + or −
+const PctDelta = ({ value, size=14, bold=false }) => {
+  const up = value >= 0;
+  return (
+    <span className="mono" style={{
+      fontSize: size, fontWeight: bold ? 500 : 400,
+      color: up ? 'var(--up)' : 'var(--down)',
+      fontVariantNumeric: 'tabular-nums'
+    }}>
+      {up ? '+' : ''}{value.toFixed(1)}%
+    </span>
+  );
+};
+
+// Coin glyph — circular monogram made from symbol initials. No brand logos.
+const CoinGlyph = ({ sym, size=40, bg='var(--ink)', fg='var(--paper)' }) => {
+  const letters = sym.slice(0, 2);
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: '50%',
+      background: bg, color: fg,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontFamily: "'Instrument Serif', serif",
+      fontSize: size * 0.44, letterSpacing: '-0.02em',
+      flexShrink: 0,
+    }}>{letters}</div>
+  );
+};
+
+Object.assign(window, { BigNum, Rule, DoubleRule, Kicker, Sparkline, SignalBar, ConfidenceDots, PctDelta, CoinGlyph });
+
+
+// ===== lead.jsx =====
+// ── Lead story: the top forecast, styled as a magazine feature ───────
+
+const LeadStory = ({ coin, onOpen, onAlert }) => {
+  return (
+    <article style={{ padding: '56px 64px 48px 64px', background: 'var(--paper)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 20 }}>
+        <Kicker>Lead Forecast · No. 01 · Highest Conviction</Kicker>
+        <Kicker color="var(--muted)">Window: next 24 hours</Kicker>
+      </div>
+      <DoubleRule />
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 56, marginTop: 32 }}>
+        {/* Headline column */}
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 22 }}>
+            <CoinGlyph sym={coin.sym} size={52} />
+            <div>
+              <div className="serif" style={{ fontSize: 26, letterSpacing: '-0.02em' }}>{coin.name}</div>
+              <div className="mono" style={{ fontSize: 11, letterSpacing: '0.12em', color: 'var(--muted)', textTransform: 'uppercase' }}>
+                {coin.sym} · {coin.cat}
+              </div>
+            </div>
+          </div>
+
+          <h1 className="serif" style={{
+            fontSize: 68, lineHeight: 1.02, letterSpacing: '-0.025em',
+            margin: '0 0 20px 0', fontWeight: 400
+          }}>
+            <span className="italic">“</span>{coin.deep.headline}<span className="italic">”</span>
+          </h1>
+
+          <p style={{
+            fontSize: 17, lineHeight: 1.55, color: 'var(--ink-2)',
+            maxWidth: 560, margin: '0 0 28px 0'
+          }}>
+            {coin.deep.body}
+          </p>
+
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <button onClick={() => onOpen(coin)} style={btnPrimary}>Read the full forecast →</button>
+            <button onClick={() => onAlert(coin)} style={btnGhost}>Set alert</button>
+          </div>
+        </div>
+
+        {/* Numeric column */}
+        <aside style={{ borderLeft: '1px solid var(--ink)', paddingLeft: 40 }}>
+          <Kicker color="var(--muted)">Projected upside · 24h</Kicker>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 8 }}>
+            <span className="serif" style={{ fontSize: 112, lineHeight: 0.9, letterSpacing: '-0.035em', color: 'var(--up)' }}>
+              +{coin.forecast.toFixed(1)}
+            </span>
+            <span className="serif italic" style={{ fontSize: 40, color: 'var(--up)' }}>%</span>
+          </div>
+
+          <div style={{ margin: '22px 0 18px 0' }}>
+            <Sparkline data={coin.spark} w={320} h={84} color="var(--up)" fill={true} />
+          </div>
+
+          <Rule color="var(--ink)" />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 14 }}>
+            <Stat label="Price now" value={`$${coin.price.toFixed(3)}`} />
+            <Stat label="24h volume" value={`$${coin.vol24h}M`} />
+            <Stat label="Confidence" valueNode={
+              <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                <ConfidenceDots value={coin.confidence} />
+                <span className="mono" style={{ fontSize: 13 }}>{Math.round(coin.confidence*100)}%</span>
+              </span>
+            } />
+            <Stat label="Target" value={`$${(coin.price * (1 + coin.forecast/100)).toFixed(3)}`} />
+          </div>
+        </aside>
+      </div>
+
+      <div style={{ marginTop: 40 }}>
+        <Rule color="var(--ink)" />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 32, padding: '20px 0 0 0' }}>
+          <Catalyst label="Catalyst in" value="11 hours" detail="Mainnet v2 activation" />
+          <Catalyst label="Primary signal" value="News / Catalyst" detail="Score 90 / 100" />
+          <Catalyst label="Risk flag" value="Sell-the-news" detail="22–34% retrace in comps" />
+        </div>
+      </div>
+    </article>
+  );
+};
+
+const Stat = ({ label, value, valueNode }) => (
+  <div style={{ padding: '14px 0', borderBottom: '1px solid var(--rule)' }}>
+    <Kicker color="var(--muted)">{label}</Kicker>
+    <div className="serif" style={{ fontSize: 24, marginTop: 4, letterSpacing: '-0.01em' }}>
+      {valueNode ?? value}
+    </div>
+  </div>
+);
+
+const Catalyst = ({ label, value, detail }) => (
+  <div>
+    <Kicker color="var(--muted)">{label}</Kicker>
+    <div className="serif" style={{ fontSize: 22, marginTop: 4, letterSpacing: '-0.01em' }}>{value}</div>
+    <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 3 }}>{detail}</div>
+  </div>
+);
+
+const btnPrimary = {
+  background: 'var(--ink)', color: 'var(--paper)',
+  border: 'none', padding: '12px 18px',
+  fontFamily: 'inherit', fontSize: 13, letterSpacing: '0.04em',
+  cursor: 'pointer'
+};
+const btnGhost = {
+  background: 'transparent', color: 'var(--ink)',
+  border: '1px solid var(--ink)', padding: '12px 18px',
+  fontFamily: 'inherit', fontSize: 13, letterSpacing: '0.04em',
+  cursor: 'pointer'
+};
+
+Object.assign(window, { LeadStory, btnPrimary, btnGhost });
+
+
+// ===== list.jsx =====
+// ── Ranked list of candidate coins ───────────────────────────────────
+
+const SIGNAL_LABELS = {
+  momentum: 'Mom.',
+  volume: 'Vol.',
+  social: 'Soc.',
+  onchain: 'Chain',
+  whale: 'Whale',
+  news: 'News'
+};
+
+// Which signal is "primary" for a coin — highest score
+const topSignalOf = (signals) => {
+  let best = null, score = -1;
+  for (const [k, v] of Object.entries(signals)) {
+    if (v > score) { score = v; best = k; }
+  }
+  const names = {
+    momentum: 'Momentum', volume: 'Volume surge', social: 'Social velocity',
+    onchain: 'On-chain flow', whale: 'Whale activity', news: 'News catalyst'
+  };
+  return { key: best, name: names[best], score };
+};
+
+// List item (editorial magazine index row)
+const ListRow = ({ coin, idx, density, showSignals, onOpen, onAlert }) => {
+  const cozy = density === 'compact';
+  const pad = cozy ? '14px 0' : '22px 0';
+  const top = topSignalOf(coin.signals);
+  return (
+    <div
+      onClick={() => onOpen(coin)}
+      style={{
+        padding: pad,
+        borderBottom: '1px solid var(--rule)',
+        display: 'grid',
+        gridTemplateColumns: showSignals
+          ? '40px 1.4fr 1fr 0.9fr 1.6fr 0.7fr 110px'
+          : '40px 1.5fr 1fr 1fr 0.9fr 140px',
+        gap: 20,
+        alignItems: 'center',
+        cursor: 'pointer',
+      }}
+      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--paper-2)'}
+      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+    >
+      {/* Rank */}
+      <div className="serif" style={{ fontSize: 28, color: 'var(--muted)', letterSpacing: '-0.02em', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+        {String(idx + 2).padStart(2, '0')}
+      </div>
+
+      {/* Name + category */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+        <CoinGlyph sym={coin.sym} size={cozy ? 30 : 38} />
+        <div style={{ minWidth: 0 }}>
+          <div className="serif" style={{ fontSize: cozy ? 19 : 22, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {coin.name}
+          </div>
+          <div className="mono" style={{ fontSize: 10, letterSpacing: '0.12em', color: 'var(--muted)', textTransform: 'uppercase' }}>
+            {coin.sym} · {coin.cat}
+          </div>
+        </div>
+      </div>
+
+      {/* Price */}
+      <div>
+        <Kicker color="var(--muted)">Price</Kicker>
+        <div className="mono" style={{ fontSize: 15, marginTop: 2 }}>${formatPrice(coin.price)}</div>
+      </div>
+
+      {/* Forecast */}
+      <div>
+        <Kicker color="var(--muted)">24h target</Kicker>
+        <div className="serif" style={{ fontSize: cozy ? 22 : 26, color: 'var(--up)', letterSpacing: '-0.02em', marginTop: 2 }}>
+          +{coin.forecast.toFixed(1)}<span style={{ fontSize: '0.6em', fontStyle: 'italic' }}>%</span>
+        </div>
+      </div>
+
+      {showSignals ? (
+        <>
+          {/* Signals row */}
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            {Object.keys(SIGNAL_LABELS).map(k => (
+              <MiniSignal key={k} label={SIGNAL_LABELS[k]} value={coin.signals[k]} highlight={k === top.key} />
+            ))}
+          </div>
+          {/* Spark */}
+          <Sparkline data={coin.spark} w={90} h={28} color="var(--up)" />
+          {/* Actions */}
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+            <IconBtn title="Read forecast" onClick={(e) => { e.stopPropagation(); onOpen(coin); }} label="Read →" />
+            <IconBtn title="Set alert"  onClick={(e) => { e.stopPropagation(); onAlert(coin); }} label="Alert" ghost />
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Top signal */}
+          <div>
+            <Kicker color="var(--muted)">Primary signal</Kicker>
+            <div className="serif italic" style={{ fontSize: 17, marginTop: 2 }}>{top.name}</div>
+          </div>
+          {/* Spark */}
+          <Sparkline data={coin.spark} w={110} h={30} color="var(--up)" />
+          {/* Actions */}
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+            <IconBtn title="Read forecast" onClick={(e) => { e.stopPropagation(); onOpen(coin); }} label="Read →" />
+            <IconBtn title="Set alert"  onClick={(e) => { e.stopPropagation(); onAlert(coin); }} label="Alert" ghost />
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+const MiniSignal = ({ label, value, highlight }) => (
+  <div style={{
+    display: 'flex', flexDirection: 'column', alignItems: 'center',
+    minWidth: 34
+  }}>
+    <div className="mono" style={{
+      fontSize: 11, lineHeight: 1,
+      color: highlight ? 'var(--ink)' : 'var(--muted)',
+      fontWeight: highlight ? 500 : 400
+    }}>{value}</div>
+    <div style={{ width: 28, height: 2, background: 'var(--rule)', marginTop: 3, position: 'relative' }}>
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${value}%`, background: highlight ? 'var(--ink)' : 'var(--ink-2)' }} />
+    </div>
+    <div style={{ fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>{label}</div>
+  </div>
+);
+
+const IconBtn = ({ label, ghost, ...props }) => (
+  <button {...props} style={{
+    background: ghost ? 'transparent' : 'var(--ink)',
+    color: ghost ? 'var(--ink)' : 'var(--paper)',
+    border: ghost ? '1px solid var(--ink)' : '1px solid var(--ink)',
+    padding: '6px 10px',
+    fontFamily: 'inherit', fontSize: 11, letterSpacing: '0.06em',
+    textTransform: 'uppercase', cursor: 'pointer'
+  }}>{label}</button>
+);
+
+// Card layout (grid variant)
+const CoinCard = ({ coin, density, showSignals, onOpen, onAlert }) => {
+  const cozy = density === 'compact';
+  const top = topSignalOf(coin.signals);
+  return (
+    <div
+      onClick={() => onOpen(coin)}
+      style={{
+        border: '1px solid var(--rule-2)',
+        background: 'var(--paper)',
+        padding: cozy ? 18 : 24,
+        cursor: 'pointer',
+        display: 'flex', flexDirection: 'column', gap: cozy ? 12 : 16,
+        transition: 'transform 120ms ease, box-shadow 120ms ease',
+      }}
+      onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '4px 4px 0 var(--ink)'; e.currentTarget.style.transform = 'translate(-2px,-2px)'; }}
+      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'none'; }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <CoinGlyph sym={coin.sym} size={cozy ? 32 : 38} />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="serif" style={{ fontSize: cozy ? 19 : 22, letterSpacing: '-0.01em' }}>{coin.name}</div>
+          <div className="mono" style={{ fontSize: 10, letterSpacing: '0.12em', color: 'var(--muted)', textTransform: 'uppercase' }}>
+            {coin.sym} · {coin.cat}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <div>
+          <Kicker color="var(--muted)">24h forecast</Kicker>
+          <div className="serif" style={{ fontSize: 44, color: 'var(--up)', letterSpacing: '-0.025em', lineHeight: 1 }}>
+            +{coin.forecast.toFixed(1)}<span style={{ fontSize: '0.55em', fontStyle: 'italic' }}>%</span>
+          </div>
+        </div>
+        <Sparkline data={coin.spark} w={110} h={44} color="var(--up)" fill />
+      </div>
+
+      <Rule />
+
+      {showSignals && (
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'space-between' }}>
+          {Object.keys(SIGNAL_LABELS).map(k => (
+            <MiniSignal key={k} label={SIGNAL_LABELS[k]} value={coin.signals[k]} highlight={k === top.key} />
+          ))}
+        </div>
+      )}
+
+      <div style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.5, fontStyle: 'italic' }} className="serif">
+        {coin.why}
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+          ${formatPrice(coin.price)} · conf {Math.round(coin.confidence * 100)}%
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <IconBtn label="Read →" onClick={(e) => { e.stopPropagation(); onOpen(coin); }} />
+          <IconBtn label="Alert" ghost onClick={(e) => { e.stopPropagation(); onAlert(coin); }} />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+function formatPrice(p) {
+  if (p >= 10) return p.toFixed(2);
+  if (p >= 1)  return p.toFixed(3);
+  if (p >= 0.01) return p.toFixed(4);
+  return p.toFixed(5);
+}
+
+Object.assign(window, { ListRow, CoinCard, formatPrice, topSignalOf, SIGNAL_LABELS, MiniSignal, IconBtn });
+
+
+// ===== deepdive.jsx =====
+// ── Deep-dive panel (side drawer) ────────────────────────────────────
+
+const DeepDive = ({ coin, onClose, onAlert }) => {
+  if (!coin) return null;
+  const top = topSignalOf(coin.signals);
+  const signalOrder = ['momentum','volume','social','onchain','whale','news'];
+  const signalNames = {
+    momentum: 'Momentum',
+    volume: 'Volume surge',
+    social: 'Social sentiment',
+    onchain: 'On-chain flow',
+    whale: 'Whale activity',
+    news: 'News catalysts'
+  };
+  const signalBlurbs = {
+    momentum: '7-day moving average crossed the 30-day average at 09:22 UTC. RSI at 62 (not yet overbought).',
+    volume: 'Spot volume is running 2.8× the 30-day average. Order-book depth within 2% of mid is up 41%.',
+    social: 'Mentions on X + Farcaster up sharply vs. baseline. Sentiment score trending net-positive.',
+    onchain: 'Active addresses +54% W/W. New wallets interacting with the core contract at a 60-day high.',
+    whale: 'Top-100 wallets accumulated net positive over the last 72 hours. No cluster-linked selling.',
+    news: 'Scheduled catalyst window inside the forecast horizon. Embargo lifts with material announcements.'
+  };
+
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 40,
+      background: 'rgba(26,24,20,0.25)',
+      display: 'flex', justifyContent: 'flex-end'
+    }} onClick={onClose}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: 'min(720px, 94vw)',
+          height: '100vh', overflowY: 'auto',
+          background: 'var(--paper)',
+          borderLeft: '1px solid var(--ink)',
+          padding: '40px 56px 80px 56px',
+          boxShadow: '-12px 0 0 0 var(--ink), -13px 0 32px rgba(0,0,0,0.08)',
+        }}>
+        {/* Masthead */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Kicker>The Forecast · Deep-dive</Kicker>
+          <button onClick={onClose} style={{
+            background: 'transparent', border: 'none', cursor: 'pointer',
+            fontFamily: 'inherit', fontSize: 12, letterSpacing: '0.1em',
+            textTransform: 'uppercase', color: 'var(--muted)'
+          }}>Close · ESC</button>
+        </div>
+        <DoubleRule />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 28 }}>
+          <CoinGlyph sym={coin.sym} size={56} />
+          <div>
+            <div className="serif" style={{ fontSize: 36, letterSpacing: '-0.02em', lineHeight: 1 }}>{coin.name}</div>
+            <div className="mono" style={{ fontSize: 11, letterSpacing: '0.14em', color: 'var(--muted)', textTransform: 'uppercase', marginTop: 4 }}>
+              {coin.sym} · {coin.cat} · Forecast confidence {Math.round(coin.confidence*100)}%
+            </div>
+          </div>
+        </div>
+
+        <h2 className="serif" style={{
+          fontSize: 44, letterSpacing: '-0.02em', lineHeight: 1.1,
+          margin: '28px 0 16px 0', fontWeight: 400
+        }}>
+          <span className="italic">“</span>{coin.deep?.headline || coin.why}<span className="italic">”</span>
+        </h2>
+
+        {/* Numeric strip */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0, border: '1px solid var(--ink)', margin: '16px 0 28px 0' }}>
+          <StripCell label="Upside" big valueColor="var(--up)" value={`+${coin.forecast.toFixed(1)}%`} />
+          <StripCell label="Now" value={`$${formatPrice(coin.price)}`} />
+          <StripCell label="Target" value={`$${formatPrice(coin.price * (1 + coin.forecast/100))}`} />
+          <StripCell label="24h vol" value={`$${coin.vol24h}M`} last />
+        </div>
+
+        {/* Price chart */}
+        <div style={{ border: '1px solid var(--rule)', padding: 20, background: 'var(--paper-2)', marginBottom: 32 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+            <Kicker>7-day price · projected 24h</Kicker>
+            <Kicker color="var(--muted)">Shaded = forecast band</Kicker>
+          </div>
+          <BigChart coin={coin} />
+        </div>
+
+        {/* Why it's forecast to grow */}
+        <div style={{ marginBottom: 36 }}>
+          <Kicker>Why it's forecast to grow</Kicker>
+          <Rule color="var(--ink)" style={{ margin: '10px 0 18px 0' }} />
+          <p className="serif" style={{
+            fontSize: 22, lineHeight: 1.4, letterSpacing: '-0.005em',
+            margin: 0, color: 'var(--ink-2)'
+          }}>
+            {coin.deep?.body || coin.why}
+          </p>
+        </div>
+
+        {/* Signals breakdown */}
+        <div style={{ marginBottom: 36 }}>
+          <Kicker>Signals · 0–100</Kicker>
+          <Rule color="var(--ink)" style={{ margin: '10px 0 18px 0' }} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+            {signalOrder.map(k => (
+              <SignalRow
+                key={k}
+                name={signalNames[k]}
+                score={coin.signals[k]}
+                blurb={signalBlurbs[k]}
+                primary={k === top.key}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Catalysts */}
+        {coin.deep?.catalysts && (
+          <div style={{ marginBottom: 36 }}>
+            <Kicker>Catalyst timeline</Kicker>
+            <Rule color="var(--ink)" style={{ margin: '10px 0 12px 0' }} />
+            {coin.deep.catalysts.map((c, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 20, padding: '12px 0', borderBottom: '1px dashed var(--rule)' }}>
+                <div className="mono" style={{ fontSize: 12, color: 'var(--ink)', letterSpacing: '0.04em' }}>{c.when}</div>
+                <div className="serif" style={{ fontSize: 18, letterSpacing: '-0.005em' }}>{c.what}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Risks */}
+        {coin.deep?.risks && (
+          <div style={{ marginBottom: 36, background: 'var(--paper-2)', borderLeft: '3px solid var(--down)', padding: '16px 20px' }}>
+            <Kicker color="var(--down)">Risks to the thesis</Kicker>
+            <p className="serif italic" style={{ fontSize: 17, lineHeight: 1.5, margin: '8px 0 0 0', color: 'var(--ink-2)' }}>
+              {coin.deep.risks}
+            </p>
+          </div>
+        )}
+
+        {/* Byline */}
+        <Rule color="var(--ink)" />
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: 12, color: 'var(--muted)' }}>
+          <span>Generated by the Monitor model — v4.2 · {window.CRYPTO_DATA.FORECAST_DATE}</span>
+          <span>Not investment advice.</span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 12, marginTop: 28 }}>
+          <button onClick={() => onAlert(coin)} style={btnPrimary}>Alert me if target hits →</button>
+          <button onClick={onClose} style={btnGhost}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const StripCell = ({ label, value, big, valueColor, last }) => (
+  <div style={{ padding: '16px 18px', borderRight: last ? 'none' : '1px solid var(--ink)' }}>
+    <Kicker color="var(--muted)">{label}</Kicker>
+    <div className="serif" style={{
+      fontSize: big ? 38 : 24, letterSpacing: '-0.02em',
+      color: valueColor || 'var(--ink)', marginTop: 4, lineHeight: 1
+    }}>{value}</div>
+  </div>
+);
+
+const SignalRow = ({ name, score, blurb, primary }) => (
+  <div style={{
+    display: 'grid', gridTemplateColumns: '160px 1fr 60px',
+    gap: 20, alignItems: 'center',
+    padding: '14px 0', borderBottom: '1px solid var(--rule)'
+  }}>
+    <div className="serif" style={{ fontSize: 18, fontStyle: primary ? 'italic' : 'normal' }}>
+      {primary && <span style={{ color: 'var(--up)', fontSize: 10, marginRight: 6, letterSpacing: '0.1em', textTransform: 'uppercase', fontStyle: 'normal' }}>Lead ·</span>}
+      {name}
+    </div>
+    <div>
+      <div style={{ fontSize: 13, color: 'var(--ink-2)', marginBottom: 6 }}>{blurb}</div>
+      <div style={{ position: 'relative', height: 3, background: 'var(--rule)' }}>
+        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${score}%`, background: primary ? 'var(--up)' : 'var(--ink)' }} />
+      </div>
+    </div>
+    <div className="mono" style={{ fontSize: 15, textAlign: 'right', fontWeight: primary ? 500 : 400 }}>{score}</div>
+  </div>
+);
+
+// Big chart with forecast band
+const BigChart = ({ coin }) => {
+  const w = 600, h = 180;
+  const data = coin.spark;
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = (max - min) * 1.4 || 1;
+  const yMin = min - range * 0.15;
+  const pad = 8;
+  // Split: first 18 historical, last 6 forecast
+  const split = 18;
+  const pts = data.map((v, i) => {
+    const x = pad + (i / (data.length - 1)) * (w - pad * 2);
+    const y = pad + (1 - (v - yMin) / range) * (h - pad * 2);
+    return [x, y];
+  });
+  const hist = pts.slice(0, split + 1).map(p => p.join(',')).join(' ');
+  const fore = pts.slice(split).map(p => p.join(',')).join(' ');
+
+  // Forecast band: widen around projected line
+  const band = [];
+  for (let i = split; i < pts.length; i++) {
+    const spread = 6 + (i - split) * 4;
+    band.push([pts[i][0], pts[i][1] - spread]);
+  }
+  for (let i = pts.length - 1; i >= split; i--) {
+    const spread = 6 + (i - split) * 4;
+    band.push([pts[i][0], pts[i][1] + spread]);
+  }
+  const bandStr = band.map(p => p.join(',')).join(' ');
+
+  // Y-axis gridlines
+  const yLabels = [0.2, 0.5, 0.8];
+
+  return (
+    <svg width="100%" viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
+      {yLabels.map((t, i) => (
+        <line key={i} x1={0} x2={w} y1={pad + t*(h-pad*2)} y2={pad + t*(h-pad*2)} stroke="var(--rule)" strokeDasharray="2,3" strokeWidth="0.5" />
+      ))}
+      <polygon points={bandStr} fill="var(--up)" opacity="0.14" />
+      <polyline points={hist} fill="none" stroke="var(--ink)" strokeWidth="1.3" strokeLinejoin="round" />
+      <polyline points={fore} fill="none" stroke="var(--up)" strokeWidth="1.6" strokeDasharray="4,3" strokeLinejoin="round" />
+      <circle cx={pts[split][0]} cy={pts[split][1]} r="3" fill="var(--ink)" />
+      <circle cx={pts[pts.length-1][0]} cy={pts[pts.length-1][1]} r="4" fill="var(--up)" />
+      <text x={pts[split][0]+6} y={pts[split][1]-8} fontSize="10" fill="var(--ink-2)" fontFamily="JetBrains Mono">now</text>
+      <text x={pts[pts.length-1][0]-40} y={pts[pts.length-1][1]-10} fontSize="10" fill="var(--up)" fontFamily="JetBrains Mono">+24h target</text>
+    </svg>
+  );
+};
+
+Object.assign(window, { DeepDive });
+
+
+// ===== alerts.jsx =====
+// ── Alerts modal ─────────────────────────────────────────────────────
+
+const AlertsModal = ({ coin, onClose, onSave }) => {
+  const [trigger, setTrigger] = React.useState('target');
+  const [channel, setChannel] = React.useState('push');
+  const [threshold, setThreshold] = React.useState(5);
+
+  if (!coin) return null;
+
+  const target = coin.price * (1 + coin.forecast / 100);
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <Kicker>Set an alert</Kicker>
+        <DoubleRule />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '22px 0 10px 0' }}>
+          <CoinGlyph sym={coin.sym} size={46} />
+          <div>
+            <div className="serif" style={{ fontSize: 28, letterSpacing: '-0.02em' }}>{coin.name}</div>
+            <div className="mono" style={{ fontSize: 11, letterSpacing: '0.12em', color: 'var(--muted)', textTransform: 'uppercase' }}>
+              {coin.sym} · current ${formatPrice(coin.price)}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: 22 }}>
+          <Kicker color="var(--muted)">Trigger</Kicker>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            <Choice active={trigger === 'target'}    onClick={() => setTrigger('target')}
+              label="Price hits forecast target"
+              detail={`$${formatPrice(target)} · +${coin.forecast.toFixed(1)}% from now`} />
+            <Choice active={trigger === 'percent'} onClick={() => setTrigger('percent')}
+              label={`Price moves more than ${threshold}% in an hour`}
+              detail="Either direction — sudden break alert" />
+            <Choice active={trigger === 'signal'} onClick={() => setTrigger('signal')}
+              label="Any signal score exceeds 90"
+              detail="Momentum, volume, social, on-chain, whale, news" />
+            <Choice active={trigger === 'catalyst'} onClick={() => setTrigger('catalyst')}
+              label="30 minutes before next catalyst"
+              detail="Mainnet v2 activation · 11h from now" />
+          </div>
+        </div>
+
+        {trigger === 'percent' && (
+          <div style={{ marginTop: 20 }}>
+            <Kicker color="var(--muted)">Threshold · {threshold}%</Kicker>
+            <input type="range" min="1" max="20" value={threshold}
+              onChange={(e) => setThreshold(+e.target.value)}
+              style={{ width: '100%', marginTop: 8, accentColor: 'var(--ink)' }} />
+          </div>
+        )}
+
+        <div style={{ marginTop: 22 }}>
+          <Kicker color="var(--muted)">Deliver via</Kicker>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            {['push','email','telegram','webhook'].map(c => (
+              <button key={c} onClick={() => setChannel(c)} style={{
+                padding: '8px 14px', fontFamily: 'inherit', fontSize: 12,
+                letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer',
+                background: channel === c ? 'var(--ink)' : 'transparent',
+                color: channel === c ? 'var(--paper)' : 'var(--ink)',
+                border: '1px solid var(--ink)'
+              }}>{c}</button>
+            ))}
+          </div>
+        </div>
+
+        <Rule style={{ margin: '26px 0 18px 0' }} />
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="serif italic" style={{ fontSize: 14, color: 'var(--muted)' }}>
+            Alerts expire after the 24-hour forecast window.
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button style={btnGhost} onClick={onClose}>Cancel</button>
+            <button style={btnPrimary} onClick={() => onSave({ coin, trigger, channel, threshold })}>Save alert</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const Choice = ({ active, label, detail, onClick }) => (
+  <button onClick={onClick} style={{
+    textAlign: 'left', padding: '12px 14px', cursor: 'pointer',
+    background: active ? 'var(--paper-2)' : 'transparent',
+    border: active ? '1px solid var(--ink)' : '1px solid var(--rule-2)',
+    fontFamily: 'inherit'
+  }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{
+        width: 12, height: 12, borderRadius: '50%',
+        border: '1px solid var(--ink)',
+        background: active ? 'var(--ink)' : 'transparent',
+        flexShrink: 0
+      }}/>
+      <div className="serif" style={{ fontSize: 17 }}>{label}</div>
+    </div>
+    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, paddingLeft: 22 }}>{detail}</div>
+  </button>
+);
+
+// Toast for confirmation
+const Toast = ({ message }) => (
+  <div style={{
+    position: 'fixed', bottom: 30, left: '50%', transform: 'translateX(-50%)',
+    background: 'var(--ink)', color: 'var(--paper)',
+    padding: '12px 22px',
+    fontSize: 13, letterSpacing: '0.04em',
+    boxShadow: '4px 4px 0 var(--rule-2)',
+    zIndex: 100,
+  }}>{message}</div>
+);
+
+Object.assign(window, { AlertsModal, Toast });
+
+
+// ===== tweaks.jsx =====
+// ── Tweaks panel ─────────────────────────────────────────────────────
+
+const TweaksPanel = ({ open, state, setState }) => {
+  if (!open) return null;
+  return (
+    <div className="tweaks open">
+      <h4>Tweaks</h4>
+
+      <div className="tweak-row">
+        <label>Density</label>
+        <div className="seg">
+          <button className={state.density === 'compact' ? 'on' : ''} onClick={() => setState({ density: 'compact' })}>Compact</button>
+          <button className={state.density === 'comfortable' ? 'on' : ''} onClick={() => setState({ density: 'comfortable' })}>Comfort</button>
+        </div>
+      </div>
+
+      <div className="tweak-row">
+        <label>Signals col</label>
+        <div className="seg">
+          <button className={state.showSignalsColumn ? 'on' : ''} onClick={() => setState({ showSignalsColumn: true })}>Show</button>
+          <button className={!state.showSignalsColumn ? 'on' : ''} onClick={() => setState({ showSignalsColumn: false })}>Hide</button>
+        </div>
+      </div>
+
+      <div className="tweak-row">
+        <label>Layout</label>
+        <div className="seg">
+          <button className={state.layout === 'list' ? 'on' : ''} onClick={() => setState({ layout: 'list' })}>List</button>
+          <button className={state.layout === 'grid' ? 'on' : ''} onClick={() => setState({ layout: 'grid' })}>Grid</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+Object.assign(window, { TweaksPanel });
+
+
+// ===== app.jsx =====
+// ── Main App ─────────────────────────────────────────────────────────
+
+const APP_COINS = window.CRYPTO_DATA.COINS;
+const APP_FORECAST_DATE = window.CRYPTO_DATA.FORECAST_DATE;
+
+function Masthead({ onToggleTweaks }) {
+  const [now, setNow] = React.useState(new Date());
+  React.useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const tstr = now.toISOString().slice(11, 19) + ' UTC';
+  return (
+    <header style={{ padding: '28px 64px 0 64px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 14 }}>
+        <div style={{ display: 'flex', gap: 28, alignItems: 'flex-end' }}>
+          <Kicker>Vol. IV · Issue 112 · Apr 19, 2026</Kicker>
+          <Kicker color="var(--muted)">Published daily at 14:00 UTC</Kicker>
+        </div>
+        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: '0.1em' }}>
+          LIVE · {tstr}
+          <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: 'var(--up)', marginLeft: 8, verticalAlign: 'middle' }}/>
+        </div>
+      </div>
+      <DoubleRule />
+      <div style={{ textAlign: 'center', padding: '22px 0 18px 0' }}>
+        <h1 className="serif" style={{
+          fontSize: 96, lineHeight: 0.95,
+          letterSpacing: '-0.035em', margin: 0, fontWeight: 400
+        }}>
+          The Forecast
+        </h1>
+        <div className="serif italic" style={{ fontSize: 20, color: 'var(--muted)', marginTop: 8 }}>
+          Cryptocurrencies likely to grow 10% or more in the next 24 hours — screened, scored, and explained.
+        </div>
+      </div>
+      <Rule color="var(--ink)" />
+
+      {/* Scan strip */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', padding: '14px 0', borderBottom: '1px solid var(--ink)' }}>
+        <ScanStat label="Assets screened" value="14,802" />
+        <ScanStat label="Met threshold" value={`${APP_COINS.length}`} />
+        <ScanStat label="Model version" value="v4.2" />
+        <ScanStat label="Next refresh" value="4m 22s" />
+        <ScanStat label="Horizon" value="24 hours" last />
+      </div>
+    </header>
+  );
+}
+
+const ScanStat = ({ label, value, last }) => (
+  <div style={{ padding: '0 22px', borderRight: last ? 'none' : '1px solid var(--rule)' }}>
+    <Kicker color="var(--muted)">{label}</Kicker>
+    <div className="serif" style={{ fontSize: 24, letterSpacing: '-0.01em', marginTop: 2 }}>{value}</div>
+  </div>
+);
+
+function Footer() {
+  return (
+    <footer style={{ padding: '40px 64px 60px 64px', marginTop: 40 }}>
+      <DoubleRule />
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20, fontSize: 12, color: 'var(--muted)' }}>
+        <div>
+          <div className="serif" style={{ fontSize: 20, color: 'var(--ink)', letterSpacing: '-0.01em' }}>The Forecast</div>
+          <div style={{ marginTop: 4 }}>A daily crypto-monitor. Model v4.2. Horizon 24h. Threshold ≥ 10%.</div>
+        </div>
+        <div style={{ maxWidth: 380, textAlign: 'right' }} className="serif italic">
+          Forecasts are probabilistic outputs of a statistical model. Nothing on this page is investment advice. Fictional tickers used for illustration.
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+function App() {
+  const defaults = window.TWEAK_DEFAULTS;
+  const [tweaks, setTweaksState] = React.useState(defaults);
+  const [tweaksOpen, setTweaksOpen] = React.useState(false);
+  const [openCoin, setOpenCoin] = React.useState(null);
+  const [alertCoin, setAlertCoin] = React.useState(null);
+  const [toast, setToast] = React.useState(null);
+
+  const setTweaks = (patch) => {
+    setTweaksState({ ...tweaks, ...patch });
+  };
+
+  const [lead, ...rest] = APP_COINS;
+
+  const onAlertSave = ({ coin }) => {
+    setAlertCoin(null);
+    setToast(`Alert saved for ${coin.sym}`);
+    setTimeout(() => setToast(null), 2400);
+  };
+
+  return (
+    <div>
+      <Masthead />
+      <LeadStory
+        coin={lead}
+        onOpen={(c) => setOpenCoin(c)}
+        onAlert={(c) => setAlertCoin(c)}
+      />
+
+      {/* Section header */}
+      <div style={{ padding: '10px 64px 0 64px' }}>
+        <Rule color="var(--ink)" />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '28px 0 18px 0' }}>
+          <div>
+            <Kicker>Also on the list</Kicker>
+            <h2 className="serif" style={{ fontSize: 48, letterSpacing: '-0.025em', margin: '6px 0 0 0', fontWeight: 400 }}>
+              Nineteen more to watch
+            </h2>
+            <div className="serif italic" style={{ fontSize: 17, color: 'var(--muted)', marginTop: 4 }}>
+              Ranked by model-implied upside. Each entry explains the signal behind the call.
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }} className="mono">
+            <div style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: '0.1em' }}>SORT</div>
+            <div style={{ fontSize: 14, color: 'var(--ink)', marginTop: 2, letterSpacing: '0.04em' }}>
+              Forecast upside · desc
+            </div>
+          </div>
+        </div>
+        <Rule color="var(--ink)" />
+      </div>
+
+      {/* Body — list or grid */}
+      <div style={{ padding: '0 64px 20px 64px' }}>
+        {tweaks.layout === 'list' ? (
+          <div>
+            {rest.map((c, i) => (
+              <ListRow
+                key={c.sym}
+                coin={c}
+                idx={i}
+                density={tweaks.density}
+                showSignals={tweaks.showSignalsColumn}
+                onOpen={(c) => setOpenCoin(c)}
+                onAlert={(c) => setAlertCoin(c)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gap: 20,
+            paddingTop: 24,
+          }}>
+            {rest.map((c) => (
+              <CoinCard
+                key={c.sym}
+                coin={c}
+                density={tweaks.density}
+                showSignals={tweaks.showSignalsColumn}
+                onOpen={(c) => setOpenCoin(c)}
+                onAlert={(c) => setAlertCoin(c)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Footer />
+
+      <DeepDive coin={openCoin} onClose={() => setOpenCoin(null)} onAlert={(c) => { setOpenCoin(null); setAlertCoin(c); }} />
+      <AlertsModal coin={alertCoin} onClose={() => setAlertCoin(null)} onSave={onAlertSave} />
+      {toast && <Toast message={toast} />}
+
+      <TweaksPanel open={tweaksOpen} state={tweaks} setState={setTweaks} />
+      <button
+        onClick={() => setTweaksOpen(o => !o)}
+        style={{
+          position: 'fixed', bottom: 20, right: tweaksOpen ? 296 : 20, zIndex: 51,
+          background: 'var(--ink)', color: 'var(--paper)',
+          border: '1px solid var(--ink)', padding: '10px 14px',
+          fontFamily: 'inherit', fontSize: 11, letterSpacing: '0.1em',
+          textTransform: 'uppercase', cursor: 'pointer',
+          boxShadow: '4px 4px 0 var(--rule-2)'
+        }}
+      >{tweaksOpen ? 'Close tweaks' : 'Tweaks'}</button>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+
+
+</script>
+
+<script>
+// Manual compile + exec so errors surface (babel's <script type="text/babel"> masks them as cross-origin).
+(function() {
+  const tryRun = () => {
+    if (!window.Babel || !window.React || !window.ReactDOM) { setTimeout(tryRun, 50); return; }
+    const src = document.getElementById('bundle-src').textContent;
+    try {
+      const out = Babel.transform(src, { presets: ['react'] }).code;
+      const fn = new Function(out);
+      fn();
+    } catch (e) {
+      const pre = document.createElement('pre');
+      pre.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#fee;color:#900;padding:14px;font-size:11px;z-index:9999;white-space:pre-wrap;max-height:60vh;overflow:auto;font-family:monospace';
+      pre.textContent = 'ERROR: ' + (e.message || e) + '\n\n' + (e.stack || '').slice(0, 2000);
+      document.body.appendChild(pre);
+    }
+  };
+  tryRun();
+})();
+</script>
+</body>
+</html>
